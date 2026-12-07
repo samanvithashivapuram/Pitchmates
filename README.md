@@ -25,6 +25,50 @@ PitchMates helps event organisers, marketing/ outreach departments of companies,
 | Team member | Work on assigned leads, review drafts, send pitches, and log follow-ups. |
 | Observer | View the event’s read-only progress summary. |
 
+## See PitchMates in action
+
+The screenshots use a sample event called Community Summit.
+
+**Team overview** — See assignments, recent sends, replies, and next actions in one place.
+
+<img src="docs/screenshots/team-overview.jpg" alt="Team overview with outreach totals, committee assignments, recent sends, and follow-ups" width="460">
+
+<details>
+<summary>Shared lead list</summary>
+
+Browse company contacts and see the outreach status and owner for each lead.
+
+<img src="docs/screenshots/lead-list.jpg" alt="Shared lead list with sample companies, contacts, outreach statuses, and assignments" width="460">
+
+</details>
+
+<details>
+<summary>Personalized pitch review</summary>
+
+Check the sender, recipient, subject, and sponsorship ask before sending.
+
+<img src="docs/screenshots/pitch-review.jpg" alt="Review screen with a personalized coffee sponsorship pitch and the Send email button" width="460">
+
+</details>
+
+<details>
+<summary>Test batch approval</summary>
+
+Review five drafts and confirm the designated test inbox before approving a simulated send.
+
+<img src="docs/screenshots/test-batch-approval.jpg" alt="Test batch with five drafts, the test inbox, and an approval checkbox" width="460">
+
+</details>
+
+<details>
+<summary>Event settings</summary>
+
+Set the event brief and approved sponsor offers, attach a brochure, and manage team roles.
+
+<img src="docs/screenshots/event-settings.jpg" alt="Event settings for campaign materials, role-specific invites, and committee membership" width="460">
+
+</details>
+
 ## Try the demo
 
 Install Node.js 22.13 or newer and Python 3, then run:
