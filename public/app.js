@@ -54,7 +54,7 @@ async function api(path, body) {
 }
 const eventApi = (path = '', data) => api('/api/event/' + state.current + (path ? '/' + path : ''), data);
 const companyApi = (id, path = '', data) => eventApi('company/' + encodeURIComponent(id) + (path ? '/' + path : ''), data);
-const brand = '<span class="brand"><span class="mark" aria-hidden="true">O</span>Outreach Desk</span>';
+const brand = '<span class="brand"><span class="mark" aria-hidden="true">P</span>Pitchmates</span>';
 function loginView() {
   const session = state.session;
   const choices = session.demo ? '<div class="login-options">' + session.demoAccounts.map(account =>

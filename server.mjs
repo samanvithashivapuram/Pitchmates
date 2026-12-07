@@ -614,6 +614,6 @@ export const requestHandler = (req,res) => handle(req,res).catch(error => {
 export function closeStore() { db.close(); }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const server = createServer(requestHandler);
-  server.listen(port, host, () => console.log('Outreach Desk ' + (demo ? 'demo' : 'live') + ' listening at ' + config.origin));
+  server.listen(port, host, () => console.log('Pitchmates ' + (demo ? 'demo' : 'live') + ' listening at ' + config.origin));
   for (const signal of ['SIGINT','SIGTERM']) process.on(signal, () => server.close(() => { db.close(); process.exit(0); }));
 }

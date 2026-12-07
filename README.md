@@ -1,4 +1,4 @@
-# Outreach Desk
+# Pitchmates
 
 A standalone web app for committee sponsorship outreach. It has its own login, event access, shared lead list, draft review, and send history.
 
