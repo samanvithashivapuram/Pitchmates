@@ -88,9 +88,9 @@ function render() {
   app.innerHTML = '<header class="header">' + brand + '<div class="row">' +
     (session.demo ? '<span class="badge">Demo mode</span>' : '') + '<span class="account-name">' + e(session.user.name) +
     '</span>' + btn('Sign out','logout','ghost') + '</div></header><div class="layout">' +
-    '<aside class="sidebar panel"><div class="stack"><div><small>Event workspace</small><h3>' + e(event.name) + '</h3></div>' +
+    '<aside class="sidebar"><div class="event-switcher stack"><div><small>Event workspace</small><h3>' + e(event.name) + '</h3></div>' +
     '<div class="row"><span class="badge role">' + e(labels[role]) + '</span>' + btn('Switch event','switch-event','ghost') + '</div></div>' +
-    (nav.length > 1 ? '<nav aria-label="Workspace" class="nav">' + nav.map(([id,label]) => btn(e(label),'nav','ghost',
+    (nav.length > 1 ? '<nav aria-label="Workspace" class="nav">' + nav.map(([id,label]) => btn('<span class="nav-icon nav-icon-' + id + '" aria-hidden="true"></span>' + e(label),'nav','ghost',
       'data-id="' + id + '"' + (id === state.page ? ' aria-current="page"' : ''))).join('') + '</nav>' : '') +
     (role === 'observer' ? '' : '<div class="stack account-box"><div><small>Sending account</small><div class="hint">' +
       e(session.gmail || 'Gmail disconnected') + '</div></div>' + (session.demo ? btn('Demo inbox','inbox') :
@@ -161,7 +161,7 @@ function renderRows() {
     const values = [[companies.length,'Companies'],[companies.filter(company => company.state === 'sent').length,'Companies contacted'],
       [companies.filter(company => ['check','failed'].includes(company.state) || (!company.owner && !company.state)).length,'Need attention']];
     if (role !== 'observer') values.push([testSends.filter(item => item.state === 'sent').length,'Test emails sent']);
-    metrics.innerHTML = values.map(([count,label]) => '<div class="metric panel"><strong>' + count + '</strong><small>' + label + '</small></div>').join('');
+    metrics.innerHTML = values.map(([count,label]) => '<div class="metric panel"><small>' + label + '</small><strong>' + count + '</strong></div>').join('');
   }
   const table = document.querySelector('#company-list');
   if (table) {
