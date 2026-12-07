@@ -2,7 +2,7 @@
 
 **A shared workspace for event teams to organize sponsorship outreach, assign companies, and track every first pitch.**
 
-PitchMates helps student clubs, conference organizers, and other event teams work from one sponsor list. Import your leads, give each company an owner, and see who has already reached out before anyone sends another email.
+PitchMates helps event organisers, marketing/ outreach departments of companies, and other event teams work from miscellaneous sponsor/lead lists. Import your leads, give each company an owner, and see who has already reached out before anyone sends another email.
 
 ## Why teams use PitchMates
 
