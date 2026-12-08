@@ -122,10 +122,12 @@ function viewEvent(eventId, role, user) {
   const materials = role === 'observer' ? [] :
     all('SELECT m.id,m.title,m.created,u.name AS author FROM materials m JOIN users u ON u.id=m.author WHERE m.event_id=? ORDER BY m.created DESC', eventId);
   const testLeads = role === 'observer' ? [] : all(
-    "SELECT i.company_id, i.company_name, i.state, b.owner, u.name AS owner_name, b.created AS batch_created FROM test_batches b " +
+    "SELECT i.company_id, i.company_name, i.state, b.owner, u.name AS owner_name, b.created AS batch_created, 'batch' AS test_kind, b.rowid AS sort_order, i.position FROM test_batches b " +
     "JOIN test_batch_items i ON i.batch_id=b.id JOIN users u ON u.id=b.owner " +
     "WHERE b.event_id=? AND (b.state<>'discarded' OR i.state IN ('sent','unconfirmed')) " +
-    "ORDER BY b.rowid DESC, i.position", eventId);
+    "UNION ALL SELECT t.company_id, c.name, t.state, t.author, u.name, t.created, 'self', t.rowid, 0 " +
+    "FROM self_tests t JOIN companies c ON c.id=t.company_id JOIN users u ON u.id=t.author WHERE t.event_id=? " +
+    "ORDER BY batch_created DESC, sort_order DESC, position", eventId,eventId);
   return { event, role, companies, members, activity, counts, notes, materials, testLeads, currentUser: user.id };
 }
 function createAdminCode(eventId, email) {
@@ -238,7 +240,7 @@ async function dispatch(connection, message) {
   run('INSERT INTO demo_mail VALUES (?,?,?,?,?,?,?)', id, message.sender, message.recipient, message.subject, message.body, message.attachment?.name || '', now());
   return id;
 }
-const batchAgent = makeBatchAgent({ get, all, run, tx, config, mailbox, dispatch,eventFor,roleFor });
+const batchAgent = makeBatchAgent({ get, all, run, tx, config, mailbox, dispatch,eventFor });
 function alreadyContacted(row) {
   return row && ['sending', 'sent', 'check'].includes(row.state);
 }
@@ -296,8 +298,9 @@ async function eventRoute(req, res, eventId, route, user) {
   if (route === 'batch-tests' || /^batch-tests\/[a-f0-9-]+\/(approve|discard)$/.test(route)) {
     writable(role);
     const data = method === 'POST' ? await readBody(req) : null;
-    writable(roleFor(user,eventId));
-    return json(res, await batchAgent({eventId,route,method,data,user}));
+    role = roleFor(user,eventId);
+    writable(role);
+    return json(res, await batchAgent({eventId,route,method,data,user,role}));
   }
   if (method === 'GET' && route === 'contacts') {
     writable(role);
@@ -441,6 +444,7 @@ async function eventRoute(req, res, eventId, route, user) {
       }
       run('INSERT OR IGNORE INTO refs VALUES (?,?,?,?,?,?,?,?)', randomUUID(), companyId, '', '', '', '', 'Merged company name: ' + source.name, 'Manual merge');
       run('UPDATE notes SET company_id=? WHERE company_id=?', companyId, duplicate);
+      run('UPDATE self_tests SET company_id=? WHERE company_id=?', companyId, duplicate);
       run('UPDATE companies SET owner=?,owner_source=? WHERE id=?', target.owner || source.owner,
         target.owner ? target.owner_source : source.owner_source, companyId);
       run('UPDATE aliases SET company_id=? WHERE company_id=?', companyId,duplicate);
@@ -497,7 +501,20 @@ async function eventRoute(req, res, eventId, route, user) {
     must(body && !/\[(event name|your name|insert here)\]/i.test(body + subject), 400, 'Complete the email before sending.');
     const attachment = attachmentFor(eventId, data.attach === true);
     const message = { sender: connection.email, recipient, subject, body, attachment };
-    if (test) return json(res, { id: await dispatch(connection, message), recipient, test: true });
+    if (test) {
+      const testId = randomUUID();
+      run('INSERT INTO self_tests (id,event_id,company_id,author,state,created) VALUES (?,?,?,?,?,?)',
+        testId,eventId,companyId,user.id,'sending',now());
+      let provider;
+      try {
+        provider = await dispatch(connection, message);
+      } catch (error) {
+        run('UPDATE self_tests SET state=? WHERE id=?', error.code === 'SEND_REJECTED' ? 'failed' : 'check',testId);
+        throw error;
+      }
+      run("UPDATE self_tests SET state='sent',provider_id=? WHERE id=?",provider,testId);
+      return json(res, { id:provider, recipient, test:true });
+    }
     must(recipient !== connection.email, 400, 'Use Send test for an email to your own mailbox.');
     must(!config.pilotRecipients.size || config.pilotRecipients.has(recipient), 400, 'During the pilot, use one of the approved test inboxes.');
     const id = reserve({ eventId, companyId, user, role, email: connection.email, recipient, subject, body,

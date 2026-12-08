@@ -31,6 +31,8 @@ export function openStore(path) {
     "CREATE TABLE IF NOT EXISTS test_batches (id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id), owner TEXT NOT NULL REFERENCES users(id), destination TEXT NOT NULL, state TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', created TEXT NOT NULL);",
     "CREATE TABLE IF NOT EXISTS test_batch_items (batch_id TEXT NOT NULL REFERENCES test_batches(id) ON DELETE CASCADE, position INTEGER NOT NULL, company_id TEXT NOT NULL, company_name TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', evidence TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'pending', provider_id TEXT, PRIMARY KEY(batch_id,position));",
     "CREATE UNIQUE INDEX IF NOT EXISTS one_open_test_batch ON test_batches(event_id,owner) WHERE state IN ('preparing','review','running','check');",
+    'CREATE TABLE IF NOT EXISTS self_tests (id TEXT PRIMARY KEY, event_id TEXT NOT NULL REFERENCES events(id), company_id TEXT NOT NULL REFERENCES companies(id), author TEXT NOT NULL REFERENCES users(id), state TEXT NOT NULL, created TEXT NOT NULL, provider_id TEXT);',
+    'CREATE INDEX IF NOT EXISTS self_tests_event ON self_tests(event_id);',
     'CREATE TABLE IF NOT EXISTS demo_mail (id TEXT PRIMARY KEY, sender TEXT NOT NULL, recipient TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL, attached TEXT NOT NULL, created TEXT NOT NULL);',
   ].join('\n'));
   if (!db.prepare('PRAGMA table_info(companies)').all().some(column => column.name === 'owner_source')) {

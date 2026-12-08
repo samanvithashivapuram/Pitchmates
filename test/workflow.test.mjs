@@ -59,7 +59,12 @@ test('two OC accounts share activity with atomic first-send protection and a rea
   assert.equal(self.body.recipient,'ananya@xenora.example');
   assert.equal((await ananya('/api/demo-inbox')).body.mail.length,1);
   assert.match((await ananya('/api/demo-inbox')).body.mail[0].subject,/^\[TEST\]/);
-  assert.equal((await arjun(campaign)).body.activity.length,0);
+  const afterSelfTest = (await arjun(campaign)).body;
+  assert.equal(afterSelfTest.activity.length,0);
+  assert.deepEqual(afterSelfTest.counts,[]);
+  assert.equal(afterSelfTest.companies.find(entry=>entry.id==='paper-boat').state,null);
+  assert.deepEqual(afterSelfTest.testLeads.map(({company_id,test_kind,state,owner})=>[company_id,test_kind,state,owner]),
+    [['paper-boat','self','sent','demo-oc-a']]);
 
   const sends = await Promise.all([
     ananya(company('paper-boat','send'),draft),
@@ -236,6 +241,8 @@ test('test batch requires approval, sends in queue order, and never marks campai
   const companies=Array.from({length:16},(_,index)=>({company:'Brand '+String(16-index).padStart(2,'0')}));
   await ananya(route+'/imports/commit',{rows:companies});
   assert.equal((await observer(route+'/batch-tests')).status,403);
+  assert.equal((await admin(route+'/batch-tests')).body.eligible,0);
+  assert.equal((await ananya(route+'/batch-tests')).body.eligible,16);
   const created=await ananya(route+'/batch-tests',{count:10,destination:'ananya@xenora.example'});
   assert.equal(created.status,200);
   const id=created.body.batch.id;
@@ -270,6 +277,23 @@ test('test batch requires approval, sends in queue order, and never marks campai
     companies.slice(0,10).map(row=>row.company));
   assert.ok(leadList.companies.every(company=>company.state===null));
   assert.deepEqual((await observer(route)).body.testLeads,[]);
+});
+
+test('an admin can prepare a test batch from unassigned leads in a new event', async () => {
+  const admin = browser();
+  await admin('/api/demo-login',{account:'demo-admin'});
+  const { id } = (await admin('/api/events',{name:'Admin-only batch',brief:'Approved event workshop partnership.'})).body;
+  const route = '/api/event/' + id;
+  const companies = ['Epsilon','Delta','Gamma','Beta','Alpha'].map(company => ({company}));
+  const importResult = await admin(route + '/imports/commit',{rows:companies});
+  assert.equal(importResult.body.assignment.workers,0);
+  assert.equal((await admin(route + '/batch-tests')).body.eligible,5);
+  const { status, body } = await admin(route + '/batch-tests',{count:5,destination:'admin@xenora.example'});
+  assert.equal(status,200);
+  assert.deepEqual(body.batch.items.map(item=>item.company_name),companies.map(row=>row.company));
+  const view = (await admin(route)).body;
+  assert.ok(view.companies.every(company=>company.owner===null));
+  assert.deepEqual(view.activity,[]);
 });
 
 test('Gmail MIME includes encoded text and optional PDF', () => {

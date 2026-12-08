@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { now, emailKey, validEmail } from './store.mjs';
 import { draftPitch, must, plain } from './integrations.mjs';
 
-export function makeBatchAgent({ get, all, run, tx, config, mailbox, dispatch, eventFor, roleFor }) {
+export function makeBatchAgent({ get, all, run, tx, config, mailbox, dispatch, eventFor }) {
   const rows = id => all('SELECT position,company_id,company_name,subject,body,evidence,state FROM test_batch_items WHERE batch_id=? ORDER BY position',id);
   const owned = (id,eventId,user) => {
     const batch = get('SELECT * FROM test_batches WHERE id=? AND event_id=? AND owner=?',id,eventId,user.id);
@@ -67,17 +67,15 @@ export function makeBatchAgent({ get, all, run, tx, config, mailbox, dispatch, e
     }
   }
 
-  function selectQueue(eventId,user,limit) {
-    return all("SELECT c.id,c.name FROM companies c LEFT JOIN sends s ON s.event_id=c.event_id AND s.company_id=c.id " +
-      "WHERE c.event_id=? AND c.owner=? AND (s.state IS NULL OR s.state='failed') AND " +
-      "NOT EXISTS (SELECT 1 FROM test_batch_items i JOIN test_batches b ON b.id=i.batch_id WHERE i.company_id=c.id AND b.event_id=c.event_id AND b.owner=? AND i.state IN ('sent','unconfirmed')) " +
-      "ORDER BY c.rowid LIMIT ?",eventId,user.id,user.id,limit);
-  }
-  return ({eventId,route,method,data,user}) => {
+  const queue = " FROM companies c LEFT JOIN sends s ON s.event_id=c.event_id AND s.company_id=c.id " +
+    "WHERE c.event_id=? AND (c.owner=? OR (? AND c.owner IS NULL)) AND (s.state IS NULL OR s.state='failed') AND " +
+    "NOT EXISTS (SELECT 1 FROM test_batch_items i JOIN test_batches b ON b.id=i.batch_id WHERE i.company_id=c.id AND b.event_id=c.event_id AND b.owner=? AND i.state IN ('sent','unconfirmed'))";
+  return ({eventId,route,method,data,user,role}) => {
     const event=eventFor(eventId);
+    const queueParams = [eventId,user.id,role === 'admin' ? 1 : 0,user.id];
     if (route==='batch-tests' && method==='GET') {
       const batch=get('SELECT * FROM test_batches WHERE event_id=? AND owner=? ORDER BY rowid DESC LIMIT 1',eventId,user.id);
-      return { batch:shape(batch) };
+      return { batch:shape(batch), eligible:get('SELECT COUNT(*) AS count' + queue,...queueParams).count };
     }
     if (route==='batch-tests' && method==='POST') {
       const limit=Number(data.count);
@@ -92,7 +90,7 @@ export function makeBatchAgent({ get, all, run, tx, config, mailbox, dispatch, e
       const selected=tx(() => {
         const current=get("SELECT * FROM test_batches WHERE event_id=? AND owner=? AND state IN ('preparing','review','running','check')",eventId,user.id);
         must(!current,409,'Finish or discard your existing test batch first.');
-        const list=selectQueue(eventId,user,limit);
+        const list=all('SELECT c.id,c.name' + queue + ' ORDER BY c.rowid LIMIT ?',...queueParams,limit);
         must(list.length===limit,400,'Only '+list.length+' pending, untested companies are available for this batch.');
         run('INSERT INTO test_batches (id,event_id,owner,destination,state,created) VALUES (?,?,?,?,?,?)',id,eventId,user.id,destination,'preparing',now());
         list.forEach((company,i) => run('INSERT INTO test_batch_items (batch_id,position,company_id,company_name) VALUES (?,?,?,?)',id,i+1,company.id,company.name));

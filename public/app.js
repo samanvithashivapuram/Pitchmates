@@ -11,7 +11,9 @@ const formatTime = value => value ? new Intl.DateTimeFormat(undefined,{dateStyle
 const badge = (value, kind) => '<span class="badge ' + e(value || 'new') + '">' + e(value === 'sent' ? (kind === 'manual' ? 'Logged manually' : 'Sent via app') : statusNames[value || 'new']) + '</span>';
 const testLeadLabels = { pending:'Preparing · Test', ready:'Draft ready · Test', sending:'Sending through agent · Test',
   sent:'Sent through agent · Test', failed:'Send failed · Test', check:'Check delivery · Test', unconfirmed:'Delivery unconfirmed · Test' };
-const testBadge = status => '<span class="badge ' + e(status) + '">' + e(testLeadLabels[status]) + '</span>';
+const selfTestLabels = { sending:'Sending self-test', sent:'Self-test sent', failed:'Self-test failed', check:'Check self-test delivery' };
+const testBadge = (status, kind) => '<span class="badge ' + e(status) + '">' +
+  e((kind === 'self' ? selfTestLabels : testLeadLabels)[status]) + '</span>';
 const rowEmpty = (text, columns) => '<tr><td colspan="' + columns + '" class="empty">' + e(text) + '</td></tr>';
 const btn = (label, action, kind = 'secondary', attrs = '') => '<button type="button" class="' + kind + '" data-action="' + action + '" ' + attrs + '>' + label + '</button>';
 function pageControls(id, label) {
@@ -145,9 +147,9 @@ function withTestLeads(companies, testLeads) {
     const id = companyIds.has(lead.company_id) ? lead.company_id : companyByName.get(nameKey) || 'test:' + nameKey;
     if (!byCompany.has(id)) byCompany.set(id, lead);
   }
-  const existing = companies.map(company => ({ ...company, testState:byCompany.get(company.id)?.state }));
+  const existing = companies.map(company => ({ ...company, test:byCompany.get(company.id) }));
   const testOnly = [...byCompany].filter(([id]) => !companyIds.has(id)).map(([id, lead]) => ({
-    id, name:lead.company_name, owner:lead.owner, owner_name:lead.owner_name, testOnly:true, testState:lead.state,
+    id, name:lead.company_name, owner:lead.owner, owner_name:lead.owner_name, testOnly:true, test:lead,
   }));
   return [...existing, ...testOnly];
 }
@@ -192,7 +194,7 @@ function renderRows() {
       if (last <= first) return '';
       const span = last - first;
       const companyLabel = company.testOnly ? e(company.name) : btn(e(company.name),'company','company','data-id="' + e(company.id) + '"');
-      const testStatus = company.testState ? testBadge(company.testState) : '';
+      const testStatus = company.test ? testBadge(company.test.state,company.test.test_kind) : '';
       const leadStatus = (company.state || !testStatus ? badge(company.state,company.kind) : '') + testStatus;
       return visible.slice(first,last).map((contact,index) => '<tr' + (index === 0 && span > 1 ? ' class="company-group"' : '') +
         '><td class="row-index">' + (start + first + index + 1) + '</td><td>' + e(contact.name || '—') + '</td>' +
@@ -212,13 +214,15 @@ function renderRows() {
     members.map(member => '<tr><td>' + e(member.name) + '</td><td>' + e(labels[member.role]) + '</td><td>' + companies.filter(company => company.owner === member.id).length + '</td><td>' + (personCounts.get(member.id)?.total || 0) +
       '</td><td>' + (personCounts.get(member.id)?.manual || 0) + '</td></tr>').join('') + '</tbody></table></div></section>';
   const recentSends = [...activity, ...testSends.map(item => ({
-    company:item.company_name, sender:item.owner_name, state:item.state, recipient:'Test inbox', batchCreated:item.batch_created, test:true,
-  }))].sort((a,b) => (b.created || b.batchCreated || '').localeCompare(a.created || a.batchCreated || '')).slice(0,200);
+    company:item.company_name, sender:item.owner_name, state:item.state,
+    recipient:item.test_kind === 'self' ? 'Own inbox' : 'Test inbox',
+    created:item.batch_created, testKind:item.test_kind || 'batch',
+  }))].sort((a,b) => b.created.localeCompare(a.created)).slice(0,200);
   const activityTable = '<section class="panel table-panel"><div class="table-heading"><h2>Recent sends</h2></div><div class="table-wrap"><table><thead><tr><th>Company</th><th>Member</th>' +
     (role === 'observer' ? '' : '<th>Recipient</th>') + '<th>Status</th><th>Time</th></tr></thead><tbody>' +
     (recentSends.map(item => '<tr><td>' + e(item.company) + '</td><td>' + e(item.sender) + '</td>' +
       (role === 'observer' ? '' : '<td>' + e(item.recipient) + '</td>') + '<td>' +
-      (item.test ? testBadge(item.state) : badge(item.state,item.kind)) +
+      (item.testKind ? testBadge(item.state,item.testKind) : badge(item.state,item.kind)) +
       '</td><td>' + e(formatTime(item.created)) + '</td></tr>').join('') ||
       rowEmpty('No sends recorded yet.',role === 'observer' ? 4 : 5)) +
     '</tbody></table></div></section>';
@@ -481,21 +485,33 @@ function batchSendCount(batch) {
   return sent + ' of ' + batch.items.length + (state.session.demo ? ' simulated sends' : ' sent');
 }
 async function openBatchAgent() {
-  state.selection = {type:'batch', model:null};
-  const { batch } = await eventApi('batch-tests');
-  if (state.selection?.type === 'batch') renderBatchAgent(batch);
+  const selection = {type:'batch', model:null};
+  state.selection = selection;
+  const { batch, eligible } = await eventApi('batch-tests');
+  if (state.selection === selection) renderBatchAgent(batch,eligible);
 }
-function renderBatchAgent(batch) {
+function renderBatchAgent(batch, eligible = state.selection.eligible) {
   state.selection.model = batch;
+  state.selection.eligible = eligible;
   const previous = batch && batch.state !== 'discarded';
   const simulate = state.session.demo;
   let form = '';
   if (!batchOpen.has(batch?.state)) {
-    form = formStart('batch-create') +
-      '<label>Batch size<select name="count"><option value="10">Next 10</option><option value="5">Next 5</option></select></label>' +
-      textInput('Test inbox email','destination',batch?.destination || (simulate ? '' : state.session.gmail || ''),
-        'type="email" required maxlength="254"') +
-      '<p class="hint">Takes pending companies in your assignment order. Test messages stay out of the campaign send totals.</p>' + endForm('Prepare drafts');
+    const adminQueue = state.model.role === 'admin';
+    const queueHint = adminQueue ? 'Includes companies assigned to you and unassigned companies.' : 'Includes companies assigned to you.';
+    const count = Number.isInteger(eligible);
+    form = '<p class="hint">' + (count ? '<strong>' + eligible + '</strong> eligible ' + (eligible === 1 ? 'company. ' : 'companies. ') : '') +
+      queueHint + '</p>';
+    if (count && eligible < 5) {
+      form += '<p class="hint">A test batch needs at least 5 eligible companies.</p>';
+    } else {
+      form += formStart('batch-create') + '<label>Batch size<select name="count">' +
+        (!count || eligible >= 10 ? '<option value="10">Next 10</option>' : '') +
+        '<option value="5">Next 5</option></select></label>' +
+        textInput('Test inbox email','destination',batch?.destination || (simulate ? '' : state.session.gmail || ''),
+          'type="email" required maxlength="254"') + '<p class="hint">Test messages stay out of the campaign send totals.</p>' +
+        endForm('Prepare drafts');
+    }
   }
   let inspection = '';
   if (previous) {
@@ -537,7 +553,7 @@ async function pollBatch() {
   const updateDialog = dialog.open && ['preparing','running'].includes(previous?.state);
   if (!state.current || (!panel && !updateDialog)) return;
   const event = state.current, request = ++batchRefreshId;
-  const { batch } = await eventApi('batch-tests');
+  const { batch, eligible } = await eventApi('batch-tests');
   if (request !== batchRefreshId || state.current !== event) return;
   // Keep the current batch visible on app servers started before the lead status field was added.
   if (state.model && !('testLeads' in state.model)) {
@@ -559,7 +575,7 @@ async function pollBatch() {
     if (status.textContent !== summary) status.textContent = summary;
   }
   if (updateDialog && dialog.open && state.selection === selection && selection.model === previous &&
-    JSON.stringify(batch) !== JSON.stringify(previous)) renderBatchAgent(batch);
+    JSON.stringify(batch) !== JSON.stringify(previous)) renderBatchAgent(batch,eligible);
 }
 function reportBatchPollError(error) {
   if (dialog.open && state.selection?.type === 'batch') flash(error.message,true);
