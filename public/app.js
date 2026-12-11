@@ -16,6 +16,22 @@ const testBadge = (status, kind) => '<span class="badge ' + e(status) + '">' +
   e((kind === 'self' ? selfTestLabels : testLeadLabels)[status]) + '</span>';
 const rowEmpty = (text, columns) => '<tr><td colspan="' + columns + '" class="empty">' + e(text) + '</td></tr>';
 const btn = (label, action, kind = 'secondary', attrs = '') => '<button type="button" class="' + kind + '" data-action="' + action + '" ' + attrs + '>' + label + '</button>';
+function canCall(company) {
+  return state.model.role === 'oc' && company.owner === state.session.user.id;
+}
+function callLink(contact, visible) {
+  const match = (contact.phone || '').trim().match(/^(\+?[0-9(). -]+?)(?:\s*(?:ext\.?|x)\s*(\d{1,8}))?$/i);
+  if (!match) return '';
+  const number = match[1].replace(/[(). -]/g, '');
+  if (!/^\+?\d{7,15}$/.test(number)) return '';
+  const destination = number + (match[2] ? ';ext=' + match[2] : '');
+  const label = 'Call ' + (contact.name || contact.phone);
+  return '<a class="call-link" href="tel:' + destination + '" aria-label="' + e(label) +
+    '" title="' + e(label) + '"' + (visible ? '' : ' hidden') + '>' +
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3H4a1 1 0 0 0-1 1 ' +
+    'c0 9.4 7.6 17 17 17a1 1 0 0 0 1-1v-3l-5-2-2 2a14 14 0 0 1-7-7l2-2-2-5Z"/></svg></a>';
+}
 function pageControls(id, label) {
   return '<nav class="list-pagination row" id="' + id + '" aria-label="' + label + '" hidden>' +
     btn('Previous','list-page','secondary','data-list="' + id + '" data-step="-1"') +
@@ -197,7 +213,8 @@ function renderRows() {
       const testStatus = company.test ? testBadge(company.test.state,company.test.test_kind) : '';
       const leadStatus = (company.state || !testStatus ? badge(company.state,company.kind) : '') + testStatus;
       return visible.slice(first,last).map((contact,index) => '<tr' + (index === 0 && span > 1 ? ' class="company-group"' : '') +
-        '><td class="row-index">' + (start + first + index + 1) + '</td><td>' + e(contact.name || '—') + '</td>' +
+        '><td class="row-index">' + (start + first + index + 1) + '</td><td>' + e(contact.name || '—') +
+        (canCall(company) ? callLink(contact,true) : '') + '</td>' +
         (index === 0 ? '<td rowspan="' + span + '">' + companyLabel + '</td>' : '') +
         '<td>' + e(contact.email || '—') + '</td>' + (index === 0 ? '<td rowspan="' + span + '"><div class="row">' + leadStatus + '</div>' +
         '</td><td rowspan="' + span + '">' + e(company.owner_name || 'Unassigned') + '</td>' : '') + '</tr>').join('');
@@ -329,6 +346,7 @@ function updateComposer() {
   const status = dialog.querySelector('#detail-status');
   if (!status) return;
   status.innerHTML = detailStatus(current);
+  for (const link of dialog.querySelectorAll('.call-link')) link.hidden = !canCall(current);
   const send = dialog.querySelector('[data-action="send"]');
   const blocked = ['sending','sent','check'].includes(current.state);
   if (send) send.disabled = blocked || current.owner !== state.session.user.id || state.model.event.paused || !state.session.gmail;
@@ -341,7 +359,8 @@ async function openCompany(id) {
   const data = await companyApi(id);
   const roster = state.model.companies.find(item => item.id === id) || { owner: data.company.owner };
   const refHtml = data.refs.map(ref => '<div class="ref"><strong>' + e(ref.name || ref.role || 'Company reference') + '</strong>' +
-    (ref.name && ref.role ? '<small> · ' + e(ref.role) + '</small>' : '') + '<p>' + e([ref.email,ref.phone,ref.note].filter(Boolean).join('\n')) +
+    (ref.name && ref.role ? '<small> · ' + e(ref.role) + '</small>' : '') +
+    (state.model.role === 'oc' ? callLink(ref,canCall(roster)) : '') + '<p>' + e([ref.email,ref.phone,ref.note].filter(Boolean).join('\n')) +
     '</p><small>' + e(ref.source) + '</small></div>').join('');
   const notes = data.notes.map(item => '<div class="ref"><small>' + e(item.kind) + ' · ' + e(item.author_name) + ' · ' + e(formatTime(item.created)) +
     '</small><p>' + e(item.note) + '</p></div>').join('');

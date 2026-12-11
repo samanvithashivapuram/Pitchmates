@@ -206,6 +206,11 @@ button[aria-pressed=true] { background: #dce9df; color: #245043; border-color: #
 .lead-table td:first-child { font-weight: 500; }
 .lead-table td[rowspan] { vertical-align: top; }
 .lead-table .company-group td { border-top-color: #bccabf; }
+.call-link {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  width: 32px; height: 32px; margin-inline-start: .3rem; border-radius: 6px;
+}
+.call-link:hover { background: var(--tint); }
 .import-dialog { width: min(96vw, 1050px); }
 .import-table { max-height: min(54dvh, 540px); border: 1px solid var(--line); border-radius: 7px; }
 .import-table th { position: sticky; top: 0; z-index: 1; }
